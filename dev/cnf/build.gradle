@@ -460,6 +460,48 @@ task libertyReleaseVersions {
   }
 }
 
+/**
+ *   dev/cnf/release/                          (release repo incl. index.xml(.gz); FAT *_autoFVT buckets excluded)
+ *   dev/cnf/resources/bnd/liberty-release.props
+ *   dev/cnf/build/liberty-versions.props
+ *
+ * Self-contained: releases every project into cnf/release (everythingElseHasBeenReleased, via createIndex),
+ * releases cnf itself (publishes the liberty-versions and gradle-bootstrap artifacts into the repo),
+ * indexes the repo, then zips it.
+ * Output: build/libs/distributions/localrepo-<libertyRelease>.zip
+ *
+ * Note: the zip contains whatever is in cnf/release, so run ':cnf:cleanRepos' first if stale
+ * artifacts from earlier builds should not be included.
+ */
+task zipLocalRepo(type: Zip) {
+    description = 'Builds and releases everything, indexes cnf/release and zips it into localrepo-<libertyRelease>.zip.'
+    group = 'release'
+    dependsOn release
+    dependsOn createIndex
+    dependsOn index
+    dependsOn libertyReleaseVersions
+    zip64 = true
+    archiveBaseName = 'localrepo'
+    archiveVersion = providers.provider { bnd.get('libertyRelease') }
+    into 'dev/cnf', {
+        from(releaserepo) {
+            into 'release'
+            exclude 'test/*_autoFVT/**'
+            exclude 'dev/openliberty/**'
+        }
+        from('resources/bnd/liberty-release.props') {
+            into 'resources/bnd'
+        }
+        from('build/liberty-versions.props') {
+            into 'build'
+        }
+    }
+}
+
+if (project.hasProperty('runZipLocalRepo') && project.property('runZipLocalRepo').toString() != 'false') {
+    release.finalizedBy zipLocalRepo
+}
+
 publish {
   dependsOn libertyReleaseVersions
 }
